@@ -115,6 +115,36 @@ cargo build --release
 Puis rejouez les offsets trouves dans le decodeur Python pour les couches
 supplementaires (token-ids, XOR, multi-couches).
 
+## corpus/ — la mine d'or
+
+Une base de donnees Neuralese generatrice de cas d'ecole, avec verite
+terrain, pour tester les decodeurs et mesurer leur rappel :
+
+| Fichier | Contenu |
+|---|---|
+| `neuralese_goldmine.sqlite` | 500 messages d'agents (66 contamines) + pool de 40 vecteurs latents |
+| `goldmine_dump.sql` | le meme contenu en dump SQL texte (cible du scanner Rust) |
+| `agent_stream.jsonl` | flux de reponses d'agents |
+| `latent_stream.bin` | 40 vecteurs float32 dim 16, dont 4 retransmissions |
+| `manifest.jsonl` | verite terrain : 70 payloads caches (canal, methode, conteneur) |
+
+Les 14 methodes caches : zero-width, variation-selectors, trailing-whitespace,
+capitalization, homoglyphs, base64, base64>gzip, gzip, hex, token-ids,
+utf16le, xor, rot13 + retransmissions latentes.
+
+```bash
+# regenerer (deterministe, graine 42)
+python3 python/make_corpus.py --rows 500
+
+# chasser et mesurer le rappel de tous les decodeurs
+python3 python/corpus_hunt.py
+# verite terrain : 70 payloads caches | retrouves : 70 (rappel 100%)
+```
+
+Le chasseur n'utilise JAMAIS le manifeste pour choisir la methode : il fait
+tourner tous les detecteurs sur toutes les cellules, puis confronte. C'est
+le benchmark de non-regression du toolkit.
+
 ## Aegis-bv : superoptimisation certifiee des noyaux
 
 Les noyaux bit-precision du toolkit (decodage base64 sans branchement,

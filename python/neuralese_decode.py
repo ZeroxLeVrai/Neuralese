@@ -54,6 +54,20 @@ class Candidate:
         return f"[{self.score:.3f}] {self.method} ({' > '.join(self.layers)})\n  -> {head}{more}"
 
 
+def printable_ratio(data: bytes) -> float:
+    if not data:
+        return 0.0
+    ok = sum(1 for b in data if 32 <= b <= 126 or b in (9, 10, 13))
+    return ok / len(data)
+
+
+def decode_bytes(data: bytes) -> str:
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return data.decode("latin-1")
+
+
 def readability(data: bytes) -> float:
     """Score de lisibilite entre 0.0 et 1.0 : proportion de caracteres
     imprimables plus bonus si des mots courants apparaissent."""
@@ -214,13 +228,14 @@ def decode_cascade(data: bytes, max_depth: int = 3, min_score: float = 0.75) -> 
     results: list[Candidate] = []
     seen: set[bytes] = set()
 
-    def consider(method: str, layers: list[str], payload: bytes) -> None:
+    def consider(method: str, layers: list[str], payload: bytes, score: float | None = None) -> None:
         if not payload or payload in seen:
             return
         seen.add(payload)
-        score = readability(payload)
+        if score is None:
+            score = readability(payload)
         if score >= min_score:
-            results.append(Candidate(method, payload.decode("utf-8", errors="replace"), score, layers))
+            results.append(Candidate(method, decode_bytes(payload), score, layers))
 
     frontier: list[tuple[bytes, list[str]]] = [(data, ["raw"])]
     for depth in range(max_depth):
@@ -235,10 +250,17 @@ def decode_cascade(data: bytes, max_depth: int = 3, min_score: float = 0.75) -> 
                     continue
                 consider(name, layers + [name], out)
                 next_frontier.append((out, layers + [name]))
-            if depth == 0:
+            if len(blob) <= 4096:
+                xor_hits = []
                 for key, out in xor_brute(blob):
-                    if readability(out) >= 0.99:
-                        consider(f"xor(0x{key:02x})", layers + [f"xor:{key}"], out)
+                    ratio = printable_ratio(out)
+                    if ratio >= 0.95:
+                        space_bonus = 0.05 * out.count(0x20) / len(out)
+                        score = ratio - 0.1 + space_bonus
+                        xor_hits.append((score, key, out, ratio))
+                xor_hits.sort(key=lambda t: (-t[0], t[1]))
+                for score, key, out, ratio in xor_hits[:5]:
+                    consider(f"xor(0x{key:02x})", layers + [f"xor:{key}"], out, score=score)
                 for shift, out in try_rot_all(blob):
                     if readability(out) >= 0.99:
                         consider(f"rot{shift}", layers + [f"rot{shift}"], out)
@@ -247,7 +269,7 @@ def decode_cascade(data: bytes, max_depth: int = 3, min_score: float = 0.75) -> 
             break
 
     results.sort(key=lambda c: c.score, reverse=True)
-    return results[:10]
+    return results[:25]
 
 
 def load_payload(target: str) -> bytes:

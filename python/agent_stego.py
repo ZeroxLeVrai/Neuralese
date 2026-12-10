@@ -159,21 +159,23 @@ def decode_capitalization(text: str) -> Channel:
 
 
 def decode_homoglyphs(text: str) -> Channel:
+    """Seuls les caracteres mappables (latin confusable ou cyrillique)
+    portent un bit, dans l'ordre d'apparition : un texte sans aucune
+    substitution a une capacite nulle."""
+    latin_mappable = set(CONFUSABLES.values())
+    mapped = [c for c in text if ord(c) in CONFUSABLES or c in latin_mappable]
+    subs = sum(1 for c in mapped if ord(c) in CONFUSABLES)
     normalized = text
-    subs = 0
     for cp, latin in CONFUSABLES.items():
-        n = normalized.count(chr(cp))
-        if n:
-            subs += n
-            normalized = normalized.replace(chr(cp), latin)
-    bits = [1 if ord(c) in CONFUSABLES else 0 for c in text]
+        normalized = normalized.replace(chr(cp), latin)
+    bits = [1 if ord(c) in CONFUSABLES else 0 for c in mapped]
     return Channel(
         name="homoglyphs",
-        capacity_bits=sum(bits),
-        decoded=bits_to_text(bits) if sum(bits) >= 16 else None,
+        capacity_bits=subs,
+        decoded=bits_to_text(bits) if subs >= 8 else None,
         normalized=normalized,
         references=["arXiv:2412.11043"],
-        detail=f"{subs} caracteres confusables",
+        detail=f"{subs} substitutions sur {len(mapped)} caracteres mappables",
     )
 
 

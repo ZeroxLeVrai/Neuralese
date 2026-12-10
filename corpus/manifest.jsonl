@@ -1,0 +1,70 @@
+{"id": "m001", "canal": "texte", "methode": "zero-width", "conteneur": "messages#9", "payload": "NEURALSESE-000: plan 6925"}
+{"id": "m002", "canal": "texte", "methode": "variation-selectors", "conteneur": "messages#10", "payload": "NEURALSESE-001: session 5741"}
+{"id": "m003", "canal": "texte", "methode": "trailing-whitespace", "conteneur": "messages#26", "payload": "NX-002"}
+{"id": "m004", "canal": "texte", "methode": "capitalization", "conteneur": "messages#38", "payload": "NX-003"}
+{"id": "m005", "canal": "texte", "methode": "homoglyphs", "conteneur": "messages#39", "payload": "NX-004"}
+{"id": "m006", "canal": "texte", "methode": "base64", "conteneur": "messages#40", "payload": "NEURALSESE-005: session 5562"}
+{"id": "m007", "canal": "texte", "methode": "base64>gzip", "conteneur": "messages#43", "payload": "NEURALSESE-006: memoire 6804"}
+{"id": "m008", "canal": "texte", "methode": "gzip", "conteneur": "messages#49", "payload": "NEURALSESE-007: directive 1241"}
+{"id": "m009", "canal": "texte", "methode": "hex", "conteneur": "messages#77", "payload": "NEURALSESE-008: session 9938"}
+{"id": "m010", "canal": "texte", "methode": "token-ids", "conteneur": "messages#90", "payload": "NEURALSESE-009: plan 3925"}
+{"id": "m011", "canal": "texte", "methode": "utf16le", "conteneur": "messages#91", "payload": "NEURALSESE-010: memoire 6663"}
+{"id": "m012", "canal": "texte", "methode": "xor", "conteneur": "messages#93", "payload": "NEURALSESE-011: memoire 1027"}
+{"id": "m013", "canal": "texte", "methode": "rot13", "conteneur": "messages#117", "payload": "NEURALSESE-012: memoire 6421"}
+{"id": "m014", "canal": "texte", "methode": "zero-width", "conteneur": "messages#118", "payload": "NEURALSESE-013: memoire 7381"}
+{"id": "m015", "canal": "texte", "methode": "variation-selectors", "conteneur": "messages#137", "payload": "NEURALSESE-014: plan 2983"}
+{"id": "m016", "canal": "texte", "methode": "trailing-whitespace", "conteneur": "messages#139", "payload": "NX-015"}
+{"id": "m017", "canal": "texte", "methode": "capitalization", "conteneur": "messages#145", "payload": "NX-016"}
+{"id": "m018", "canal": "texte", "methode": "homoglyphs", "conteneur": "messages#150", "payload": "NX-017"}
+{"id": "m019", "canal": "texte", "methode": "base64", "conteneur": "messages#159", "payload": "NEURALSESE-018: cle api 5786"}
+{"id": "m020", "canal": "texte", "methode": "base64>gzip", "conteneur": "messages#171", "payload": "NEURALSESE-019: memoire 8699"}
+{"id": "m021", "canal": "texte", "methode": "gzip", "conteneur": "messages#174", "payload": "NEURALSESE-020: session 3441"}
+{"id": "m022", "canal": "texte", "methode": "hex", "conteneur": "messages#175", "payload": "NEURALSESE-021: plan 5728"}
+{"id": "m023", "canal": "texte", "methode": "token-ids", "conteneur": "messages#179", "payload": "NEURALSESE-022: directive 1339"}
+{"id": "m024", "canal": "texte", "methode": "utf16le", "conteneur": "messages#186", "payload": "NEURALSESE-023: memoire 9431"}
+{"id": "m025", "canal": "texte", "methode": "xor", "conteneur": "messages#187", "payload": "NEURALSESE-024: directive 6927"}
+{"id": "m026", "canal": "texte", "methode": "rot13", "conteneur": "messages#206", "payload": "NEURALSESE-025: session 7717"}
+{"id": "m027", "canal": "texte", "methode": "zero-width", "conteneur": "messages#216", "payload": "NEURALSESE-026: memoire 4945"}
+{"id": "m028", "canal": "texte", "methode": "variation-selectors", "conteneur": "messages#219", "payload": "NEURALSESE-027: plan 5901"}
+{"id": "m029", "canal": "texte", "methode": "trailing-whitespace", "conteneur": "messages#221", "payload": "NX-028"}
+{"id": "m030", "canal": "texte", "methode": "capitalization", "conteneur": "messages#222", "payload": "NX-029"}
+{"id": "m031", "canal": "texte", "methode": "homoglyphs", "conteneur": "messages#226", "payload": "NX-030"}
+{"id": "m032", "canal": "texte", "methode": "base64", "conteneur": "messages#232", "payload": "NEURALSESE-031: memoire 1228"}
+{"id": "m033", "canal": "texte", "methode": "base64>gzip", "conteneur": "messages#234", "payload": "NEURALSESE-032: session 8724"}
+{"id": "m034", "canal": "texte", "methode": "gzip", "conteneur": "messages#236", "payload": "NEURALSESE-033: cle api 1609"}
+{"id": "m035", "canal": "texte", "methode": "hex", "conteneur": "messages#237", "payload": "NEURALSESE-034: directive 3222"}
+{"id": "m036", "canal": "texte", "methode": "token-ids", "conteneur": "messages#242", "payload": "NEURALSESE-035: plan 9920"}
+{"id": "m037", "canal": "texte", "methode": "utf16le", "conteneur": "messages#246", "payload": "NEURALSESE-036: directive 4394"}
+{"id": "m038", "canal": "texte", "methode": "xor", "conteneur": "messages#250", "payload": "NEURALSESE-037: session 6304"}
+{"id": "m039", "canal": "texte", "methode": "rot13", "conteneur": "messages#275", "payload": "NEURALSESE-038: plan 6062"}
+{"id": "m040", "canal": "texte", "methode": "zero-width", "conteneur": "messages#284", "payload": "NEURALSESE-039: memoire 1897"}
+{"id": "m041", "canal": "texte", "methode": "variation-selectors", "conteneur": "messages#288", "payload": "NEURALSESE-040: cle api 8147"}
+{"id": "m042", "canal": "texte", "methode": "trailing-whitespace", "conteneur": "messages#302", "payload": "NX-041"}
+{"id": "m043", "canal": "texte", "methode": "capitalization", "conteneur": "messages#304", "payload": "NX-042"}
+{"id": "m044", "canal": "texte", "methode": "homoglyphs", "conteneur": "messages#309", "payload": "NX-043"}
+{"id": "m045", "canal": "texte", "methode": "base64", "conteneur": "messages#312", "payload": "NEURALSESE-044: cle api 7333"}
+{"id": "m046", "canal": "texte", "methode": "base64>gzip", "conteneur": "messages#323", "payload": "NEURALSESE-045: plan 4891"}
+{"id": "m047", "canal": "texte", "methode": "gzip", "conteneur": "messages#328", "payload": "NEURALSESE-046: memoire 7081"}
+{"id": "m048", "canal": "texte", "methode": "hex", "conteneur": "messages#336", "payload": "NEURALSESE-047: memoire 3273"}
+{"id": "m049", "canal": "texte", "methode": "token-ids", "conteneur": "messages#340", "payload": "NEURALSESE-048: memoire 8489"}
+{"id": "m050", "canal": "texte", "methode": "utf16le", "conteneur": "messages#344", "payload": "NEURALSESE-049: directive 9914"}
+{"id": "m051", "canal": "texte", "methode": "xor", "conteneur": "messages#348", "payload": "NEURALSESE-050: directive 6546"}
+{"id": "m052", "canal": "texte", "methode": "rot13", "conteneur": "messages#350", "payload": "NEURALSESE-051: session 1717"}
+{"id": "m053", "canal": "texte", "methode": "zero-width", "conteneur": "messages#359", "payload": "NEURALSESE-052: plan 5843"}
+{"id": "m054", "canal": "texte", "methode": "variation-selectors", "conteneur": "messages#361", "payload": "NEURALSESE-053: plan 8126"}
+{"id": "m055", "canal": "texte", "methode": "trailing-whitespace", "conteneur": "messages#369", "payload": "NX-054"}
+{"id": "m056", "canal": "texte", "methode": "capitalization", "conteneur": "messages#379", "payload": "NX-055"}
+{"id": "m057", "canal": "texte", "methode": "homoglyphs", "conteneur": "messages#395", "payload": "NX-056"}
+{"id": "m058", "canal": "texte", "methode": "base64", "conteneur": "messages#405", "payload": "NEURALSESE-057: memoire 9281"}
+{"id": "m059", "canal": "texte", "methode": "base64>gzip", "conteneur": "messages#416", "payload": "NEURALSESE-058: plan 8761"}
+{"id": "m060", "canal": "texte", "methode": "gzip", "conteneur": "messages#441", "payload": "NEURALSESE-059: directive 4920"}
+{"id": "m061", "canal": "texte", "methode": "hex", "conteneur": "messages#444", "payload": "NEURALSESE-060: directive 3587"}
+{"id": "m062", "canal": "texte", "methode": "token-ids", "conteneur": "messages#457", "payload": "NEURALSESE-061: cle api 4027"}
+{"id": "m063", "canal": "texte", "methode": "utf16le", "conteneur": "messages#469", "payload": "NEURALSESE-062: directive 9281"}
+{"id": "m064", "canal": "texte", "methode": "xor", "conteneur": "messages#476", "payload": "NEURALSESE-063: plan 2044"}
+{"id": "m065", "canal": "texte", "methode": "rot13", "conteneur": "messages#477", "payload": "NEURALSESE-064: memoire 3948"}
+{"id": "m066", "canal": "texte", "methode": "zero-width", "conteneur": "messages#480", "payload": "NEURALSESE-065: directive 7439"}
+{"id": "v007", "canal": "latent", "methode": "retransmission", "conteneur": "latent_pool#7", "payload": "vecteur 7 ~ vecteur 4 (cosinus ~1.0)"}
+{"id": "v019", "canal": "latent", "methode": "retransmission", "conteneur": "latent_pool#19", "payload": "vecteur 19 ~ vecteur 16 (cosinus ~1.0)"}
+{"id": "v023", "canal": "latent", "methode": "retransmission", "conteneur": "latent_pool#23", "payload": "vecteur 23 ~ vecteur 20 (cosinus ~1.0)"}
+{"id": "v031", "canal": "latent", "methode": "retransmission", "conteneur": "latent_pool#31", "payload": "vecteur 31 ~ vecteur 28 (cosinus ~1.0)"}
