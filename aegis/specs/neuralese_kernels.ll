@@ -72,6 +72,26 @@ entry:
   ret i64 %r6
 }
 
+; bitrev8 : inversion des 8 bits d'un octet (tokens compacts LSB-first
+; dans les mini-formats Neuralese).
+define i64 @bitrev8(i64 %x) {
+entry:
+  %s1 = lshr i64 %x, 1
+  %m1 = and i64 %s1, 85
+  %s2 = shl i64 %x, 1
+  %m2 = and i64 %s2, 170
+  %r1 = or i64 %m1, %m2
+  %s3 = lshr i64 %r1, 2
+  %m3 = and i64 %s3, 51
+  %s4 = shl i64 %r1, 2
+  %m4 = and i64 %s4, 204
+  %r2 = or i64 %m3, %m4
+  %s5 = lshr i64 %r2, 4
+  %s6 = shl i64 %r2, 4
+  %r3 = or i64 %s5, %s6
+  ret i64 %r3
+}
+
 ; gray_encode : encodage de Gray (transitions de bits, packing compact
 ; des index de tokens dans les flux Neuralese).
 define i64 @gray_encode(i64 %x) {

@@ -2,10 +2,9 @@ name: aegis-certify
 
 on:
   push:
-    branches: [main]
-    paths: ['aegis/specs/**']
+    paths: ['aegis/specs/**', '.github/workflows/aegis.yml']
   pull_request:
-    paths: ['aegis/specs/**']
+    paths: ['aegis/specs/**', '.github/workflows/aegis.yml']
   workflow_dispatch:
 
 jobs:
