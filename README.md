@@ -162,6 +162,17 @@ zero `sorry`, fail-closed : rien n'est livre sans preuve machine).
   `ZeroxLeVrai/Aegis-bv@main` avec Lean 4.28.0 — seul un programme
   prouve equivalent et moins cher est livre
 
+## Démarrage rapide
+
+Tout vérifier en une commande (génération du corpus, chasse, build/test
+Rust + scan du dump, pont Aegis) :
+
+```bash
+make check
+```
+
+Cibles : `make corpus`, `make hunt`, `make rust`, `make aegis`.
+
 ## Tests
 
 ```bash
