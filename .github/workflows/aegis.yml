@@ -43,6 +43,12 @@ jobs:
       - name: Installer Aegis-bv
         run: pip install ./aegis-src
 
+      - name: Completer les sources Rust du paquet installe
+        run: |
+          PKGDIR=$(python3 -c "import aegis_bv, os; print(os.path.dirname(aegis_bv.__file__))")
+          cp aegis-src/aegis_bv/*.rs "$PKGDIR"/
+          ls "$PKGDIR"/*.rs
+
       - name: Scanner et certifier les noyaux
         run: |
           export PATH="$HOME/.elan/bin:$PATH"
