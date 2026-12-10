@@ -150,15 +150,66 @@ fn scan_window(window: &[u8], window_offset: u64, min_run: usize, hits: &mut Vec
                 pos += 1;
             }
             let run = &window[start..pos];
-            if run.len() >= min_run && run.len() % 4 == 0 {
-                if let Some(hit) = try_base64(run, window_offset + start as u64) {
+            let only_hex = run.iter().all(|b| b.is_ascii_hexdigit());
+            if only_hex && run.len() % 2 == 0 {
+                if let Some(hit) = try_hex(run, window_offset + start as u64) {
                     hits.push(hit);
+                }
+            } else {
+                if run.len() >= min_run && run.len() % 4 == 0 {
+                    if let Some(hit) = try_base64(run, window_offset + start as u64) {
+                        hits.push(hit);
+                    }
+                }
+                if run.len() >= min_run && run.len() % 2 == 0 {
+                    if let Some(hit) = try_hex(run, window_offset + start as u64) {
+                        hits.push(hit);
+                    }
                 }
             }
         } else {
             pos += 1;
         }
     }
+}
+
+/// Tente un decodage hexadecimal du run : soit du texte imprimable, soit un
+/// flux gzip (magic 1f 8b) qu'on gonfle a la volee. Les blobs hex des dumps
+/// (colonnes BLOB exportees) passent par ici.
+fn try_hex(run: &[u8], offset: u64) -> Option<Hit> {
+    if run.len() % 2 != 0 || run.len() < 8 {
+        return None;
+    }
+    let mut decoded = Vec::with_capacity(run.len() / 2);
+    for pair in run.chunks(2) {
+        let hi = (pair[0] as char).to_digit(16)?;
+        let lo = (pair[1] as char).to_digit(16)?;
+        decoded.push((hi * 16 + lo) as u8);
+    }
+    if decoded.len() < 4 {
+        return None;
+    }
+    if decoded.starts_with(&[0x1f, 0x8b]) {
+        if let Some(hit) = try_gzip(&decoded, 0, offset) {
+            return Some(Hit {
+                kind: "hex>gzip",
+                detail: hit.detail,
+                decoded_len: hit.decoded_len,
+                offset,
+            });
+        }
+        return None;
+    }
+    let printable = decoded.iter().filter(|b| b.is_ascii_graphic() || **b == b' ').count();
+    if printable * 10 < decoded.len() * 9 {
+        return None;
+    }
+    Some(Hit {
+        offset,
+        kind: "hex",
+        detail: printable_preview(&decoded),
+        decoded_len: decoded.len(),
+    })
 }
 
 fn try_base64(run: &[u8], offset: u64) -> Option<Hit> {

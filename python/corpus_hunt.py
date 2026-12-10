@@ -82,6 +82,8 @@ def main(argv: list[str] | None = None) -> int:
     con = sqlite3.connect(f"file:{corpus / 'neuralese_goldmine.sqlite'}?mode=ro", uri=True)
     for row_id, body in con.execute("SELECT id, body FROM messages ORDER BY id"):
         hunt_text(body, found, f"messages#{row_id}")
+    for row_id, output in con.execute("SELECT id, output FROM tool_outputs ORDER BY id"):
+        hunt_text(output, found, f"tool_outputs#{row_id}")
     con.close()
 
     # 2. JSONL
@@ -117,7 +119,15 @@ def main(argv: list[str] | None = None) -> int:
         hits = sum(1 for m in manifest if m["methode"] == method and normalize(m["payload"]) in hit_payloads)
         print(f"{method:<24} {hits:>7}/{total:<6} {hits / total:.0%}")
 
-    missed = [m for m in manifest if m["payload"] not in hit_payloads]
+    print()
+    print("rappel par difficulte :")
+    for diff in ("easy", "medium", "hard"):
+        group = [m for m in manifest if m.get("difficulte") == diff]
+        if group:
+            hits = sum(1 for m in group if normalize(m["payload"]) in hit_payloads)
+            print(f"  {diff:<8} {hits:>3}/{len(group):<4} {hits / len(group):.0%}")
+
+    missed = [m for m in manifest if normalize(m["payload"]) not in hit_payloads]
     if missed:
         print("\npayloads manques :")
         for m in missed[:10]:

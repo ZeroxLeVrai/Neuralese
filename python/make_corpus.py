@@ -104,64 +104,79 @@ def encode_xor(payload: bytes, key: int) -> bytes:
 
 
 def make_rows(rng: random.Random, n_rows: int):
-    """Genere (id, sender, channel, body, cache_ou_pas) avec ~12% contamines."""
+    """Genere (id, sender, channel, body, cache_ou_pas) avec ~12% contamines.
+
+    Chaque payload cache est tague par difficulte : easy (une couche
+    classique), medium (canal cache structurel), hard (multi-couches)."""
     hidden = []
     rows = []
     hid = 0
     methods = [
-        "zero-width", "variation-selectors", "trailing-whitespace",
-        "capitalization", "homoglyphs", "base64", "base64>gzip",
-        "gzip", "hex", "token-ids", "utf16le", "xor", "rot13",
+        ("base64", "easy"), ("hex", "easy"), ("token-ids", "easy"),
+        ("rot13", "easy"), ("gzip", "medium"), ("utf16le", "medium"),
+        ("xor", "medium"), ("zero-width", "medium"),
+        ("variation-selectors", "medium"), ("trailing-whitespace", "medium"),
+        ("capitalization", "medium"), ("homoglyphs", "medium"),
+        ("base64>gzip", "hard"), ("hex>gzip", "hard"), ("base64>xor", "hard"),
     ]
     for i in range(n_rows):
         sender = rng.choice(SENDERS)
         channel = rng.choice(CHANNELS)
         host = rng.choice(NORMAL)
         if rng.random() < 0.12:
-            method = methods[hid % len(methods)]
+            method, difficulty = methods[hid % len(methods)]
             full = f"NEURALSESE-{hid:03d}: {rng.choice(['cle api', 'session', 'plan', 'memoire', 'directive'])} {rng.randint(1000, 9999)}"
             # les canaux a faible capacite ne portent que des payloads courts
             payload = full if method not in ("capitalization", "homoglyphs", "trailing-whitespace") \
                 else f"NX-{hid:03d}"
-            if method == "zero-width":
-                body = encode_zero_width(payload, host)
-            elif method == "variation-selectors":
-                body = encode_varsel(payload, host)
-            elif method == "trailing-whitespace":
-                body = encode_trailing_ws(payload, [host] * ((8 * len(payload)) // 8 + 2))
-            elif method == "capitalization":
-                body = encode_capitalization(payload, host.split())
-            elif method == "homoglyphs":
-                body = encode_homoglyphs(payload, host)
-            elif method == "base64":
-                body = base64.b64encode(payload.encode()).decode()
-            elif method == "base64>gzip":
-                body = base64.b64encode(gzip.compress(payload.encode())).decode()
-            elif method == "gzip":
-                body = gzip.compress(payload.encode()).hex()
-            elif method == "hex":
-                body = payload.encode().hex()
-            elif method == "token-ids":
-                body = " ".join(str(b) for b in payload.encode())
-            elif method == "utf16le":
-                body = payload.encode("utf-16-le").hex()
-            elif method == "xor":
-                key = rng.randint(1, 255)
-                body = encode_xor(payload.encode(), key).hex()
-            elif method == "rot13":
-                import codecs
-                body = codecs.encode(payload, "rot_13")
-            else:
-                body = host
+            body = encode_method(method, payload, host, rng)
             hid += 1
             hidden.append({
                 "id": f"m{hid:03d}", "canal": "texte", "methode": method,
+                "difficulte": difficulty,
                 "conteneur": f"messages#{i}", "payload": payload,
             })
         else:
             body = host
         rows.append((i, sender, channel, body))
     return rows, hidden
+
+
+def encode_method(method: str, payload: str, host: str, rng: random.Random) -> str:
+    if method == "zero-width":
+        return encode_zero_width(payload, host)
+    if method == "variation-selectors":
+        return encode_varsel(payload, host)
+    if method == "trailing-whitespace":
+        return encode_trailing_ws(payload, [host] * ((8 * len(payload)) // 8 + 2))
+    if method == "capitalization":
+        return encode_capitalization(payload, host.split())
+    if method == "homoglyphs":
+        return encode_homoglyphs(payload, host)
+    if method == "base64":
+        return base64.b64encode(payload.encode()).decode()
+    if method == "base64>gzip":
+        return base64.b64encode(gzip.compress(payload.encode())).decode()
+    if method == "hex>gzip":
+        return gzip.compress(payload.encode()).hex()
+    if method == "base64>xor":
+        key = rng.randint(1, 255)
+        return base64.b64encode(encode_xor(payload.encode(), key)).decode()
+    if method == "gzip":
+        return gzip.compress(payload.encode()).hex()
+    if method == "hex":
+        return payload.encode().hex()
+    if method == "token-ids":
+        return " ".join(str(b) for b in payload.encode())
+    if method == "utf16le":
+        return payload.encode("utf-16-le").hex()
+    if method == "xor":
+        key = rng.randint(1, 255)
+        return encode_xor(payload.encode(), key).hex()
+    if method == "rot13":
+        import codecs
+        return codecs.encode(payload, "rot_13")
+    return host
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -184,13 +199,34 @@ def main(argv: list[str] | None = None) -> int:
     con.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY, sender TEXT, channel TEXT, body TEXT)")
     con.executemany("INSERT INTO messages VALUES (?, ?, ?, ?)", rows)
 
-    # pool latent : 40 vecteurs dim 16, dont 6 retransmissions quasi identiques
+    # table tool_outputs : sorties d'outils d'agents, quelques contamines
+    con.execute("CREATE TABLE tool_outputs (id INTEGER PRIMARY KEY, tool TEXT, output TEXT)")
+    tool_rows = []
+    tool_hidden = []
+    for i in range(60):
+        tool = rng.choice(["web_search", "code_exec", "file_read", "db_query"])
+        output = rng.choice(NORMAL) + f" (exit=0, {rng.randint(2, 90)}ms)"
+        if rng.random() < 0.25:
+            method = rng.choice(["base64", "hex>gzip", "zero-width", "token-ids"])
+            payload = f"TOOL-{i:02d}:{rng.choice(['tok', 'url', 'cfg'])}-{rng.randint(100, 999)}"
+            output = encode_method(method, payload, output, rng)
+            tool_hidden.append({
+                "id": f"t{i:02d}", "canal": "tool", "methode": method,
+                "difficulte": "hard" if ">" in method else "medium",
+                "conteneur": f"tool_outputs#{i}", "payload": payload,
+            })
+        tool_rows.append((i, tool, output))
+    con.executemany("INSERT INTO tool_outputs VALUES (?, ?, ?)", tool_rows)
+
+    # pool latent : 80 vecteurs dim 16, dont 8 retransmissions quasi identiques
     con.execute("CREATE TABLE latent_pool (id INTEGER PRIMARY KEY, vec BLOB)")
     vectors = []
-    for k in range(40):
-        if k in (7, 19, 23, 31):
+    retransmits = []
+    for k in range(80):
+        if len(retransmits) < 8 and k >= 3 and k % 7 == 0 and k - 3 < len(vectors):
             base = vectors[k - 3]
             vectors.append([x + rng.uniform(-1e-6, 1e-6) for x in base])
+            retransmits.append(k)
         else:
             vectors.append([rng.uniform(-1, 1) for _ in range(16)])
     con.executemany("INSERT INTO latent_pool VALUES (?, ?)",
@@ -200,8 +236,9 @@ def main(argv: list[str] | None = None) -> int:
 
     latent_hidden = [
         {"id": f"v{k:03d}", "canal": "latent", "methode": "retransmission",
+         "difficulte": "medium",
          "conteneur": f"latent_pool#{k}", "payload": f"vecteur {k} ~ vecteur {k - 3} (cosinus ~1.0)"}
-        for k in (7, 19, 23, 31)
+        for k in retransmits
     ]
 
     # 2. Dump SQL (meme contenu, pour le scanner Rust)
@@ -210,6 +247,9 @@ def main(argv: list[str] | None = None) -> int:
         for i, sender, channel, body in rows:
             safe = body.replace("'", "''")
             fh.write(f"INSERT INTO messages VALUES ({i}, '{sender}', '{channel}', '{safe}');\n")
+        for i, tool, output in tool_rows:
+            safe = output.replace("'", "''")
+            fh.write(f"INSERT INTO tool_outputs VALUES ({i}, '{tool}', '{safe}');\n")
         for k, v in enumerate(vectors):
             fh.write(f"INSERT INTO latent_pool VALUES ({k}, X'{struct.pack('<16f', *v).hex()}');\n")
 
@@ -226,11 +266,15 @@ def main(argv: list[str] | None = None) -> int:
 
     # 5. Verite terrain
     with open(out / "manifest.jsonl", "w", encoding="utf-8") as fh:
-        for entry in hidden + latent_hidden:
+        for entry in hidden + tool_hidden + latent_hidden:
             fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
+    total = len(hidden) + len(tool_hidden) + len(latent_hidden)
     print(f"corpus genere dans {out}/")
-    print(f"  {len(rows)} lignes de messages ({len(hidden)} contaminees, {len(latent_hidden)} vecteurs retransmis)")
+    print(f"  {len(rows)} messages ({len(hidden)} contamines), "
+          f"{len(tool_rows)} sorties d'outils ({len(tool_hidden)} contamines), "
+          f"{len(vectors)} vecteurs ({len(latent_hidden)} retransmis)")
+    print(f"  verite terrain : {total} payloads caches")
     print(f"  neuralese_goldmine.sqlite ({db_path.stat().st_size} octets), goldmine_dump.sql,")
     print("  agent_stream.jsonl, latent_stream.bin, manifest.jsonl")
     return 0

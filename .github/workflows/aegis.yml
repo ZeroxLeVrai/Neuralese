@@ -24,4 +24,6 @@ jobs:
 
       - name: Rapport
         if: always()
-        run: echo "Certificats PAR BLOC — voir le groupe aegis-bv ci-dessus. Fail-closed : seul un programme prouve equivalent et moins cher est livre."
+        run: |
+          echo "Certificats PAR BLOC — voir le groupe aegis-bv ci-dessus."
+          echo "Fail-closed : seul un programme prouve equivalent et moins cher est livre."

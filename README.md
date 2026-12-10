@@ -122,23 +122,26 @@ terrain, pour tester les decodeurs et mesurer leur rappel :
 
 | Fichier | Contenu |
 |---|---|
-| `neuralese_goldmine.sqlite` | 500 messages d'agents (66 contamines) + pool de 40 vecteurs latents |
+| `neuralese_goldmine.sqlite` | 1000 messages d'agents (126 contamines) + 60 sorties d'outils (14 contaminees) + pool de 80 vecteurs latents |
 | `goldmine_dump.sql` | le meme contenu en dump SQL texte (cible du scanner Rust) |
 | `agent_stream.jsonl` | flux de reponses d'agents |
-| `latent_stream.bin` | 40 vecteurs float32 dim 16, dont 4 retransmissions |
-| `manifest.jsonl` | verite terrain : 70 payloads caches (canal, methode, conteneur) |
+| `latent_stream.bin` | 80 vecteurs float32 dim 16, dont 8 retransmissions |
+| `manifest.jsonl` | verite terrain : 148 payloads caches (canal, methode, difficulte, conteneur) |
 
-Les 14 methodes caches : zero-width, variation-selectors, trailing-whitespace,
-capitalization, homoglyphs, base64, base64>gzip, gzip, hex, token-ids,
-utf16le, xor, rot13 + retransmissions latentes.
+Les 16 methodes cachees, taggees par difficulte :
+- **easy** : base64, hex, token-ids, rot13
+- **medium** : gzip, utf16le, xor, zero-width, variation-selectors,
+  trailing-whitespace, capitalization, homoglyphes, retransmissions latentes
+- **hard** (multi-couches) : base64>gzip, hex>gzip, base64>xor
 
 ```bash
 # regenerer (deterministe, graine 42)
-python3 python/make_corpus.py --rows 500
+python3 python/make_corpus.py --rows 1000
 
 # chasser et mesurer le rappel de tous les decodeurs
 python3 python/corpus_hunt.py
-# verite terrain : 70 payloads caches | retrouves : 70 (rappel 100%)
+# verite terrain : 148 payloads caches | retrouves : 148 (rappel 100%)
+#   easy 36/36, medium 81/81, hard 31/31
 ```
 
 Le chasseur n'utilise JAMAIS le manifeste pour choisir la methode : il fait
