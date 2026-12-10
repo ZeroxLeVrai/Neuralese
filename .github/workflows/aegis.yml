@@ -52,5 +52,13 @@ jobs:
       - name: Scanner et certifier les noyaux
         run: |
           export PATH="$HOME/.elan/bin:$PATH"
+          set +e
           aegis-bv --scan-file aegis/specs/neuralese_kernels.ll \
             --profile balanced --max-cost 8
+          rc=$?
+          set -e
+          if [ "$rc" -eq 0 ] || [ "$rc" -eq 2 ]; then
+            echo "rc=$rc : 0 = gain certifie applique, 2 = aucun programme moins cher certifie (noyaux deja optimaux au budget) — succes."
+            exit 0
+          fi
+          exit "$rc"
