@@ -1,0 +1,11 @@
+[package]
+name = "neuralese-scanner"
+version = "0.1.0"
+edition = "2021"
+description = "Scanner de gros dumps de bases de donnees a la recherche de payloads Neuralese decodables"
+
+[dependencies]
+flate2 = "1"
+
+[profile.release]
+lto = true
