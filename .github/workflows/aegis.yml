@@ -13,16 +13,38 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Superoptimisation certifiee des noyaux Neuralese
-        uses: ZeroxLeVrai/Aegis-bv@main
+      - name: Recuperer Aegis-bv
+        uses: actions/checkout@v4
         with:
-          files: |
-            aegis/specs/neuralese_kernels.ll
-          profile: balanced
-          max-cost: '8'
+          repository: ZeroxLeVrai/Aegis-bv
+          path: aegis-src
 
-      - name: Rapport
-        if: always()
+      - name: Cache elan (Lean toolchain)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.elan
+            ~/.cargo
+          key: ${{ runner.os }}-aegis-lean-4.28.0
+
+      - name: Installer Lean 4.28.0 (elan)
         run: |
-          echo "Certificats PAR BLOC — voir le groupe aegis-bv ci-dessus."
-          echo "Fail-closed : seul un programme prouve equivalent et moins cher est livre."
+          if ! command -v elan >/dev/null 2>&1; then
+            curl https://elan.lean-lang.org/elan-init.sh -sSf | sh -s -- -y --default-toolchain none
+          fi
+          export PATH="$HOME/.elan/bin:$PATH"
+          elan toolchain install leanprover/lean4:v4.28.0
+          elan default leanprover/lean4:v4.28.0
+          lean --version
+
+      - name: Installer Bitwuzla (preuve SMT)
+        run: pip install bitwuzla==0.11.1 || echo "bitwuzla indisponible — repli Rust engine + Lean 4"
+
+      - name: Installer Aegis-bv
+        run: pip install ./aegis-src
+
+      - name: Scanner et certifier les noyaux
+        run: |
+          export PATH="$HOME/.elan/bin:$PATH"
+          aegis-bv --scan-file aegis/specs/neuralese_kernels.ll \
+            --profile balanced --max-cost 8
