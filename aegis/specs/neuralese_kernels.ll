@@ -72,6 +72,15 @@ entry:
   ret i64 %r6
 }
 
+; gray_encode : encodage de Gray (transitions de bits, packing compact
+; des index de tokens dans les flux Neuralese).
+define i64 @gray_encode(i64 %x) {
+entry:
+  %s = lshr i64 %x, 1
+  %r = xor i64 %x, %s
+  ret i64 %r
+}
+
 ; popcount64 : nombre de bits actifs (score de densite d'information des
 ; mots extraits des dumps).
 define i64 @popcount64(i64 %x) {
