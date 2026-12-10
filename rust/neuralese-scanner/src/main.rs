@@ -123,6 +123,20 @@ fn is_b64(b: u8) -> bool {
 fn scan_window(window: &[u8], window_offset: u64, min_run: usize, hits: &mut Vec<Hit>) {
     let mut pos = 0;
     while pos < window.len() {
+        if zero_width_run_len(&window[pos..]).is_some() {
+            let start = pos;
+            while pos < window.len() {
+                match zero_width_run_len(&window[pos..]) {
+                    Some(len) => pos += len,
+                    None => break,
+                }
+            }
+            let run_len = pos - start;
+            if run_len >= min_run / 2 {
+                hits.push(zero_width_hit(&window[start..pos], window_offset + start as u64));
+            }
+            continue;
+        }
         if window[pos] == 0x1f && pos + 2 < window.len() && window[pos + 1] == 0x8b {
             if let Some(hit) = try_gzip(window, pos, window_offset) {
                 hits.push(hit);
@@ -177,8 +191,55 @@ fn try_gzip(window: &[u8], pos: usize, offset: u64) -> Option<Hit> {
     })
 }
 
-fn printable_preview(data: &[u8]) -> String {
-    let end = PREVIEW.min(data.len());
+/// Longueur en octets du caractere zero-width a la position donnee, sinon 0.
+/// Encodages UTF-8 : U+200B/200C/200D = E2 80 8B/8C/8D, U+2063 = E2 81 A3,
+/// U+FEFF = EF BB BF.
+fn zero_width_run_len(window: &[u8]) -> Option<usize> {
+    if window.len() < 3 {
+        return None;
+    }
+    match (window[0], window[1], window[2]) {
+        (0xE2, 0x80, 0x8B | 0x8C | 0x8D) => Some(3),
+        (0xE2, 0x81, 0xA3) => Some(3),
+        (0xEF, 0xBB, 0xBF) => Some(3),
+        _ => None,
+    }
+}
+
+/// Decode les bits d'un run zero-width (ZWSP=0, ZWNJ=1) et en fait un apercu.
+fn zero_width_hit(run: &[u8], offset: u64) -> Hit {
+    let mut bits: Vec<bool> = Vec::with_capacity(run.len() / 3);
+    for chunk in run.chunks(3) {
+        if chunk.len() < 3 {
+            break;
+        }
+        if chunk[2] == 0x8B {
+            bits.push(false);
+        } else if chunk[2] == 0x8C {
+            bits.push(true);
+        }
+    }
+    let mut decoded = Vec::with_capacity(bits.len() / 8);
+    for byte_bits in bits.chunks(8) {
+        if byte_bits.len() < 8 {
+            break;
+        }
+        let mut byte = 0u8;
+        for b in byte_bits {
+            byte = (byte << 1) | (*b as u8);
+        }
+        decoded.push(byte);
+    }
+    let preview = printable_preview(&decoded);
+    Hit {
+        offset,
+        kind: "zero-width",
+        detail: format!("{} bits, payload: {preview}", bits.len()),
+        decoded_len: decoded.len(),
+    }
+}
+
+fn printable_preview(data: &[u8]) -> String {    let end = PREVIEW.min(data.len());
     let mut s = String::with_capacity(end);
     for &b in &data[..end] {
         s.push(if b.is_ascii_graphic() || b == b' ' {

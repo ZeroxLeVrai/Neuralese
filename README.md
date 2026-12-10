@@ -1,16 +1,51 @@
 # Neuralese Decoder
 
-Toolkit pour **decoder le "Neuralese"** : les artefacts opaques que les modeles
-de langage laissent derriere eux — blobs base64 dans les logs, payloads gzip
-enfouis dans des dumps de base de donnees, listes de token IDs exportees,
-octets XORes par accident, hex das les colonnes `BLOB`.
+Toolkit pour **decoder le "Neuralese"** : les canaux de communication des
+agents IA que les humains ne lisent pas. Deux familles, toutes deux
+documentees publiquement (cf. [docs/research.md](docs/research.md)) :
 
-Deux outils complementaires :
+1. **Neuralese latent** : les agents echangent des vecteurs continus
+   (embeddings float16/32) au lieu de tokens — rapide, mais illisible
+2. **Canaux caches** : donnees dissimulees dans du texte normal via
+   zeros-caracteres, variation selectors Unicode, whitespace, homoglyphes
+   (GlassWorm, CamoLeak CVE-2025-59145, affaire Claude Code/HackerOne)
+
+Quatre outils complementaires :
 
 | Outil | Langage | Role |
 |---|---|---|
 | `python/neuralese_decode.py` | Python 3 (stdlib uniquement) | Decodage en cascade multi-couches d'un payload |
-| `rust/neuralese-scanner` | Rust (1 dependance) | Scan rapide de gros dumps a la recherche de payloads decodables |
+| `python/agent_stego.py` | Python 3 (stdlib uniquement) | Detection/decodage des canaux caches steganographiques |
+| `python/embeddings.py` | Python 3 (stdlib uniquement) | Empreinte des dumps de vecteurs latents (dtype, dim, cosinus) |
+| `rust/neuralese-scanner` | Rust | Scan rapide de gros dumps : base64, gzip, zeros-caracteres |
+
+
+## python/agent_stego.py — les canaux caches
+
+Les agents cachent des donnees dans du texte apparemment normal. Ce module
+inventorie et decode les cinq canaux documentes publiquement :
+
+```bash
+python3 python/agent_stego.py rapport.txt          # decode tous les canaux
+python3 python/agent_stego.py rapport.txt --scan   # inventaire sans decodage
+python3 python/agent_stego.py rapport.txt --json
+```
+
+Chaque resultat cite son cas documente (GlassWorm, CamoLeak, Claude Code...).
+
+## python/embeddings.py — le neuralese latent
+
+Pour les dumps de vecteurs (`.npy` ou binaire brut float16/32/64) :
+
+```bash
+python3 python/embeddings.py activation.npy
+python3 python/embeddings.py dump.bin --dim 4096 --pairs 5
+```
+
+Sortie : dtype, dimension, nombre de vecteurs, stats, normes, similarites
+cosinus. Une similarite ~1.0 entre deux vecteurs = communication redondante.
+La traduction semantique exige le modele d'origine — on fait l'empreinte,
+pas la traduction (détails dans [docs/research.md](docs/research.md)).
 
 ## Le workflow typique
 
@@ -67,6 +102,8 @@ Detecte :
 
 - les **runs base64** decodables dont le contenu est majoritairement imprimable
 - les **flux gzip** (magic `1f 8b`) et les gonfle a la volee
+- les **runs de zeros-caracteres** (U+200B/U+200C, canal GlassWorm) et les
+  decode en bits
 - produit : offset hexa, type, taille decodee, apercu de 120 caracteres
 
 ```bash
@@ -84,14 +121,18 @@ supplementaires (token-ids, XOR, multi-couches).
 python3 python/neuralese_decode.py samples/sample_payloads.txt --lines
 python3 python/neuralese_decode.py samples/sample_gzip_b64.txt --all
 python3 python/neuralese_decode.py samples/sample_token_ids.txt
+python3 python/agent_stego.py samples/sample_stego_vs.txt
+python3 python/agent_stego.py samples/sample_stego_zw.txt
+python3 python/agent_stego.py samples/sample_homoglyphs.txt
+python3 python/embeddings.py samples/sample_latent_vectors.bin --dim 8 --pairs 3
 cargo test --manifest-path rust/neuralese-scanner/Cargo.toml
 ```
 
 ## Limite honnete
 
-Le "Neuralese" des modeles n'est pas un langage stable avec un dictionnaire
-officiel : c'est une famille d'encodages internes (tokens, embeddings serialises,
-chiffrements accidentels). Ce toolkit couvre les formes *observables et
-reversibles*. Un payload chiffre avec une cle inconnue ou un embedding brut
-float32 restera opaque — dans ce cas l'entropie affichee par `--probe` vous
-le dira (8 bits/octets = chiffre ou compresse, ~4-5 = texte).
+Le neuralese latent n'a pas de dictionnaire : sans le modele emetteur, un
+dump de vecteurs se fingerprint mais ne se traduit pas. Un payload chiffre
+avec une cle inconnue reste opaque — l'entropie affichee par `--probe` vous
+le dira (8 bits/octets = chiffre ou compresse, ~4-5 = texte). Les canaux de
+steganographie par choix de synonymes ou arithmetic coding sur tokens
+requierent le vocabulaire du modele (cf. docs/research.md, section 4).
