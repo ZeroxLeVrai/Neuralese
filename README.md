@@ -115,6 +115,23 @@ cargo build --release
 Puis rejouez les offsets trouves dans le decodeur Python pour les couches
 supplementaires (token-ids, XOR, multi-couches).
 
+## Aegis-bv : superoptimisation certifiee des noyaux
+
+Les noyaux bit-precision du toolkit (decodage base64 sans branchement,
+inversion de bits, popcount...) sont specifiees en LLVM IR dans
+`aegis/specs/neuralese_kernels.ll` et soumises a
+**[Aegis-bv 0.1.0](https://github.com/ZeroxLeVrai/Aegis-bv)** —
+superoptimiseur bitvector multi-largeur certifie Lean 4 (`bv_decide`,
+zero `sorry`, fail-closed : rien n'est livre sans preuve machine).
+
+- **En local** : `python3 python/aegis_bridge.py` soumet les noyaux et
+  rapporte bloc par bloc (installe au prealable : `git clone
+  https://github.com/ZeroxLeVrai/Aegis-bv && pip install ./Aegis-bv`,
+  optionnel `pip install bitwuzla==0.11.1` pour la preuve SMT)
+- **En CI** : le workflow `.github/workflows/aegis.yml` lance l'action
+  `ZeroxLeVrai/Aegis-bv@main` avec Lean 4.28.0 — seul un programme
+  prouve equivalent et moins cher est livre
+
 ## Tests
 
 ```bash

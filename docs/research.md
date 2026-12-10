@@ -72,7 +72,10 @@ substitution simple reste faisable, une langue construite avec grammaire non.
 
 **Couvert** : tous les canaux de la table ci-dessus, les encodages
 classiques (base64/hex/gzip/token-ids, cf. README principal), l'empreinte
-de vecteurs latents, le scan de gros dumps.
+de vecteurs latents, le scan de gros dumps. Les noyaux bit-precision des
+decodeurs sont superoptimises avec certification Lean 4 via
+[Aegis-bv](https://github.com/ZeroxLeVrai/Aegis-bv) (cf. README, section
+Aegis-bv).
 
 **Non couvert, honestement** :
 - la traduction semantique d'embeddings (requiert le modele)
