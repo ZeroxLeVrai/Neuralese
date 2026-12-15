@@ -11,7 +11,7 @@ import torch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from lib_neur import build_sentences, load_config, load_model  # noqa: E402
+from lib_neur import build_sentences, load_config, load_model, model_device, move_batch  # noqa: E402
 
 
 def main() -> int:
@@ -36,6 +36,7 @@ def main() -> int:
         return 0
 
     tok, model, name = load_model(cfg)
+    device = model_device(model)
     n_layers = model.config.num_hidden_layers + 1  # embeddings inclus
 
     for s in todo:
@@ -43,9 +44,11 @@ def main() -> int:
         themes, means = [], []
         for theme, text in chunk:
             ids = tok(text, return_tensors="pt", truncation=True, max_length=max_len)
+            ids = move_batch(ids, device)
             with torch.no_grad():
                 hs = model(**ids).hidden_states  # tuple (n_layers, 1, seq, dim)
             pooled = torch.stack([h[0].mean(dim=0) for h in hs])  # (n_layers, dim)
+            pooled = pooled.detach().cpu() if hasattr(pooled, "detach") else pooled
             pooled = pooled.numpy() if hasattr(pooled, "numpy") else np.stack(
                 [getattr(m, "v", m) for m in pooled])
             themes.append(theme)

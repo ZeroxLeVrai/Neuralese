@@ -81,10 +81,32 @@ def load_config():
         return json.load(fh)
 
 
+def model_device(model):
+    """Device du modele ; repli CPU pour les stubs sans parametres."""
+    try:
+        return next(model.parameters()).device
+    except (StopIteration, AttributeError):
+        return "cpu"
+
+
+def move_batch(batch, device):
+    """Deplace les tenseurs du batch si possible (les numpy restent tels quels)."""
+    return {k: (v.to(device) if hasattr(v, "to") else v) for k, v in batch.items()}
+
+
 def load_model(cfg):
     """Charge le modele configure, avec repli sur un modele non-gate."""
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    def _cuda_ok():
+        cuda = getattr(torch, "cuda", None)
+        return bool(cuda and cuda.is_available())
+
+    want = cfg.get("device", "cpu")
+    if want == "auto":
+        want = "cuda" if _cuda_ok() else "cpu"
+    device = want if want.startswith("cuda") and _cuda_ok() else "cpu"
 
     last_err = None
     for name in (cfg["model"], cfg.get("fallback_model")):
@@ -96,7 +118,9 @@ def load_model(cfg):
                 name, torch_dtype=torch.float32, output_hidden_states=True
             )
             model.eval()
-            print(f"modele charge : {name}")
+            if device != "cpu":
+                model = model.to(device)
+            print(f"modele charge : {name} (device: {device})")
             return tok, model, name
         except Exception as err:  # gated, absent du cache, reseau down...
             last_err = err
