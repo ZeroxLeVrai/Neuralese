@@ -11,6 +11,7 @@ Deux outils complementaires :
 |---|---|---|
 | `python/neuralese_decode.py` | Python 3 (stdlib uniquement) | Decodage en cascade multi-couches d'un payload |
 | `rust/neuralese-scanner` | Rust (1 dependance) | Scan rapide de gros dumps a la recherche de payloads decodables |
+| `latent/` | Python 3 (torch CPU) | Decodeur de vecteurs latents : corpus, sondes, SAE, bench — pilote automatique |
 
 ## Le workflow typique
 
@@ -19,6 +20,24 @@ Deux outils complementaires :
 2. **Decoder en profondeur** les candidats interessants avec le decodeur
    Python : il empile les couches (base64 > zlib > rot13 > ...) jusqu'a
    ce que du texte lisible apparaisse.
+
+## Le module latent (vecteurs internes des modeles)
+
+Lit le sens cache dans les vecteurs residuels d'un petit modele open source
+(defaut : `gemma-3-270m`, repli auto `pythia-70m`). 100 % local, CPU,
+autonome — chaque etape reprend la ou elle s'est arretee :
+
+```sh
+sh latent/setup.sh           # une fois
+sh latent/night.sh           # corpus -> sondes -> rapport (tourne seul)
+cat latent/runs/report.md    # precision de lecture du theme, par couche
+```
+
+Outils inclus : `logit_lens.py` (lecture couche par couche), `sae.py`
+(decomposition en features, Gemma Scope / Qwen-Scope, fail-closed),
+`invert.py` (vecteur -> textes voisins + vote de theme), `bench.py`
+(NeuraleseBench : statuts MEASURED/FAILED, jamais d'estimation inventee).
+CI dediee : `.github/workflows/latent.yml` (10 tests + smoke, zero telechargement).
 
 ```bash
 # 1. scan du dump

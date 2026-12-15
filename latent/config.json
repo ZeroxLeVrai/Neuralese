@@ -1,0 +1,14 @@
+{
+  "model": "google/gemma-3-270m",
+  "fallback_model": "EleutherAI/pythia-70m",
+  "device": "cpu",
+  "dtype": "float32",
+  "layers_probe": "all",
+  "corpus_shards": 8,
+  "pairs_per_shard": 512,
+  "max_seq_len": 48,
+  "probe_lr": 0.01,
+  "probe_epochs": 6,
+  "eval_pairs": 64,
+  "out_dir": "latent/runs"
+}

@@ -1,3 +1,6 @@
 target/
 __pycache__/
 *.pyc
+latent/runs/
+latent/.sae_cache/
+.venv/
