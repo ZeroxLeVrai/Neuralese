@@ -39,6 +39,7 @@ Une seule cellule fait tout : depot, dependances, pipeline, rapport.
 | `logit_lens.py` | lecture interactive : texte ou `.npy` -> top tokens par couche | — |
 | `sae.py` | decomposition en features (Gemma Scope / Qwen-Scope) | `SKIPPED`/`FAILED`, jamais invente |
 | `invert.py` | vecteur -> textes voisins du corpus + vote de theme | refuse sans corpus |
+| `invert2.py` | **traduction complete** : vecteur -> texte (optimisation de tokens, style vec2text) | statut `DECODE`/`APPROCHE`/`PARTIEL` (cos) |
 | `bench.py` | NeuraleseBench : JSON + statuts `MEASURED`/`FAILED` | n'estime jamais |
 | `ci_smoke.py` | pipeline complet sur modele factice (CI, zero telechargement) | exit 1 au moindre echec |
 
@@ -62,6 +63,20 @@ Tests : `python -m unittest discover -s tests` (10 tests, aucun telechargement).
 `config.json` : `"model": "Qwen/Qwen3-1.7B"` (avec `Qwen-Scope` pour l'etage
 SAE ensuite) ou toute variante text-only. Aucune autre modification : le
 pipeline suit la config.
+
+## Traduire un payload Neuralese (chaine complete)
+
+```sh
+# payload -> vecteur -> texte francais (statut honnete : cos mesure)
+python latent/invert2.py --payload "$(head -1 ../samples/sample_payloads.txt)"
+python latent/invert2.py --text "il pleut sur la ville"      # aller-retour auto-test
+python latent/invert2.py --vector latent/runs/corpus/shard_000.npz
+```
+
+Mesure (pythia-70m, 300 pas, CPU) : phrase du corpus retrouvee a l'identique
+(cos 1.000, `DECODE`) ; phrase hors corpus partiellement lisible (cos ~0.89,
+`APPROCHE`). Plus de `--steps`, un corpus plus large ou un modele plus fort
+montent la qualite.
 
 ## RAM (config par defaut)
 
