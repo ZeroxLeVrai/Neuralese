@@ -33,9 +33,10 @@ def main() -> int:
     eval_idx = np.linspace(0, n_pairs - 1, n_eval).astype(int)
     themes_eval = themes[eval_idx]
 
+    X_final_all = pooled[:, -1, :] - probes["center"]
     centroids = defaultdict(list)
     for i, t in enumerate(themes):
-        centroids[t].append(pooled[i, -1, :])
+        centroids[t].append(X_final_all[i])
     cents = {t: np.mean(v, axis=0) for t, v in centroids.items()}
     names = sorted(cents)
     C = np.stack([cents[t] for t in names])
@@ -44,8 +45,7 @@ def main() -> int:
         d = np.linalg.norm(vecs[:, None, :] - C[None, :, :], axis=2)
         return np.array([names[i] for i in d.argmin(axis=1)])
 
-    X_final = pooled[eval_idx, -1, :] - probes["center"]
-    truth = classify(X_final)
+    truth = classify(X_final_all[eval_idx])
     acc_truth = float((truth == themes_eval).mean())
 
     lines = ["# Rapport latent — decodeur de vecteurs residuels\n",
