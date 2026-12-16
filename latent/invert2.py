@@ -1,0 +1,190 @@
+"""Inversion complete : vecteur latent -> texte francais (style vec2text).
+Optimise une sequence de tokens pour que la representation moyenne-pool du
+modele se rapproche du vecteur cible. Contrairement a invert.py (retrieval
+dans le corpus), cette version peut decoder des vecteurs jamais vus.
+
+Sources de vecteur acceptees :
+  --payload <base64>   payload Neuralese (decode puis encode en latent)
+  --text "..."         aller-retour : texte -> vecteur -> texte (auto-test)
+  vecteur.npy/.npz     fichier (pooled (n_layers, dim) ou vecteur (dim,))
+
+Statuts honnetes : DECODE (cos >= seuil), APPROCHE, PARTIEL. Jamais d'invention.
+Usage :
+  python latent/invert2.py --payload "SGVsbG8gTmV1cmFsZXNlLCBsYW5nYWdlIGRlcyBJQTA="
+  python latent/invert2.py --text "il pleut sur la ville"
+"""
+import argparse
+import base64
+import os
+import sys
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from lib_neur import load_config, load_model, model_device, move_batch  # noqa: E402
+
+
+def target_from_args(args, tok, model, device, layer, corpus_dir):
+    """Construit le vecteur cible et, si possible, une amorce de tokens."""
+    import torch
+
+    def encode(text):
+        ids = move_batch(tok(text, return_tensors="pt", truncation=True,
+                             max_length=48), device)
+        with torch.no_grad():
+            hs = model(**ids).hidden_states
+        return hs[layer][0].mean(dim=0).float().detach().cpu().numpy()
+
+    if args.payload:
+        text = base64.b64decode(args.payload).decode("utf-8", "replace")
+        print(f"payload decode : {text!r}")
+        return encode(text), None
+    if args.text:
+        return encode(args.text), None
+    vec = np.load(args.vector)
+    if vec.ndim == 2:
+        vec = vec[min(layer, vec.shape[0] - 1)]
+    return np.asarray(vec, dtype=np.float32), None
+
+
+def corpus_stats(corpus_dir, layer):
+    """Moyenne du corpus a la couche cible (centre l'espace) + textes pour l'amorce."""
+    if not os.path.isdir(corpus_dir):
+        return None, []
+    shards = sorted(f for f in os.listdir(corpus_dir) if f.endswith(".npz"))
+    if not shards:
+        return None, []
+    pooled, texts = [], []
+    for f in shards:
+        z = np.load(os.path.join(corpus_dir, f))
+        pooled.append(z["pooled"][:, min(layer, z["pooled"].shape[1] - 1), :])
+        texts.extend(t for t in z["texts"])
+    P = np.concatenate(pooled)
+    return P.mean(axis=0), texts
+
+
+def optimize(tok, model, device, target, layer, steps, n_tokens, tau0,
+             mean, seed_tokens, vocab_ids):
+    """Gumbel-softmax straight-through sur les one-hot de tokens."""
+    import torch
+    import torch.nn.functional as F
+
+    tgt = torch.tensor(target, dtype=torch.float32, device=device)
+    if mean is not None:
+        tgt = tgt - torch.tensor(mean, dtype=torch.float32, device=device)
+    E = model.get_input_embeddings().weight.detach()
+    n = len(seed_tokens) if seed_tokens else n_tokens
+    ids0 = seed_tokens if seed_tokens else vocab_ids[:n]
+    ids0 = (ids0 + vocab_ids * 10)[:n]  # complete si amorce trop courte
+
+    logits = torch.zeros((n, E.shape[0]), device=device, requires_grad=True)
+    with torch.no_grad():
+        bias = E[torch.tensor(ids0, device=device)] @ E.T  # amorce : tokens voisins
+        logits.copy_(4.0 * bias)
+    lr0, best = 0.4, (None, -2.0)
+    opt = torch.optim.Adam([logits], lr=lr0)
+    att = torch.ones((1, n), dtype=torch.long, device=device)
+    pos = torch.arange(n, device=device)[None]
+
+    def forward(emb):
+        return model(inputs_embeds=emb, attention_mask=att,
+                     position_ids=pos, output_hidden_states=True).hidden_states
+
+    for step in range(steps):
+        for g in opt.param_groups:
+            g["lr"] = lr0 * (1 - 0.9 * step / steps)
+        tau = max(0.3, tau0 * (1 - step / steps))
+        hard = F.gumbel_softmax(logits, tau=tau, hard=True, dim=-1)
+        hs = forward((hard @ E)[None])
+        pooled = hs[layer][0].mean(dim=0).float()
+        if mean is not None:
+            pooled = pooled - torch.tensor(mean, dtype=torch.float32,
+                                           device=device)
+        loss = 1 - F.cosine_similarity(pooled[None], tgt[None]).squeeze()
+        opt.zero_grad()
+        loss.backward()
+        opt.step()
+
+        if step % 10 == 0 or step == steps - 1:
+            with torch.no_grad():
+                ids = logits.argmax(dim=-1).tolist()
+                text = tok.decode(ids).strip()
+                emb = E[torch.tensor(ids, device=device)]
+                pb = forward(emb[None])[layer][0].mean(dim=0).float()
+                if mean is not None:
+                    pb = pb - torch.tensor(mean, dtype=torch.float32, device=device)
+                cos = float(F.cosine_similarity(pb[None], tgt[None]))
+                if cos > best[1]:
+                    best = (text, cos)
+        if step % 50 == 0 or step == steps - 1:
+            print(f"  pas {step:3d}  cos {best[1]:.3f}  {best[0]!r}")
+    return best
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--payload", help="payload Neuralese base64")
+    ap.add_argument("--text", help="texte : aller-retour vecteur -> texte")
+    ap.add_argument("--vector", help="fichier .npy/.npz du vecteur cible")
+    ap.add_argument("--layer", type=int, default=None,
+                    help="couche cible (defaut : meilleure du rapport)")
+    ap.add_argument("--steps", type=int, default=300)
+    ap.add_argument("--tokens", type=int, default=16)
+    args = ap.parse_args()
+    if not (args.payload or args.text or args.vector):
+        ap.error("une source requise : --payload, --text ou --vector")
+
+    cfg = load_config()
+    runs = os.path.join(os.path.dirname(HERE), cfg["out_dir"])
+    layer = args.layer
+    if layer is None:
+        try:
+            probes = np.load(os.path.join(runs, "probes.npz"))
+            layer = int(np.argmax(probes["cosines"]))
+        except Exception:
+            layer = -1
+    print(f"couche cible : {layer}")
+
+    tok, model, name = load_model(cfg)
+    device = model_device(model)
+    if layer < 0:
+        layer = model.config.num_hidden_layers
+    import torch
+    with torch.no_grad():
+        vocab_ids = tok.encode(
+            "le la il elle un une de du et dans sur avec pour je nous il "
+            "pleut pluie soleil vent temps jour nuit maison ville eau feu "
+            "serveur code donnees reseau train gare avion medecin pain")
+        vocab_ids = [t for t in vocab_ids if t >= 0][:64]
+
+    target, seed_tokens = target_from_args(args, tok, model, device, layer,
+                                           os.path.join(runs, "corpus"))
+    mean, texts = corpus_stats(os.path.join(runs, "corpus"), layer)
+    if seed_tokens is None and texts:
+        from numpy.linalg import norm
+        sims = [(float(t @ (target - mean) / (norm(t) * norm(target - mean) + 1e-9)), txt)
+                for t, txt in zip(_corpus_vecs(runs, layer), texts)]
+        seed_tokens = tok.encode(max(sims)[1])[:24]
+        print(f"amorce retrieval : {max(sims)[1]!r}")
+
+    print(f"inversion : {args.steps} pas, {len(seed_tokens or []) or args.tokens} tokens")
+    text, cos = optimize(tok, model, device, target, layer, args.steps,
+                         args.tokens, 2.0, mean, seed_tokens, vocab_ids)
+    verdict = "DECODE" if cos >= 0.95 else ("APPROCHE" if cos >= 0.8 else "PARTIEL")
+    print(f"\n[{verdict}] cos {cos:.3f}")
+    print(f"traduction : {text!r}")
+    return 0
+
+
+def _corpus_vecs(runs, layer):
+    corpus_dir = os.path.join(runs, "corpus")
+    out = []
+    for f in sorted(f for f in os.listdir(corpus_dir) if f.endswith(".npz")):
+        z = np.load(os.path.join(corpus_dir, f))
+        out.extend(z["pooled"][:, min(layer, z["pooled"].shape[1] - 1), :])
+    return out
+
+
+if __name__ == "__main__":
+    sys.exit(main())

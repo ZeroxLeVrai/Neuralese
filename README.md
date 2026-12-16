@@ -35,7 +35,9 @@ cat latent/runs/report.md    # precision de lecture du theme, par couche
 
 Outils inclus : `logit_lens.py` (lecture couche par couche), `sae.py`
 (decomposition en features, Gemma Scope / Qwen-Scope, fail-closed),
-`invert.py` (vecteur -> textes voisins + vote de theme), `bench.py`
+`invert.py` (vecteur -> textes voisins + vote de theme), `invert2.py`
+(**traduction complete** : vecteur -> texte par optimisation de tokens,
+style vec2text — payload Neuralese -> francais), `bench.py`
 (NeuraleseBench : statuts MEASURED/FAILED, jamais d'estimation inventee).
 CI dediee : `.github/workflows/latent.yml` (10 tests + smoke, zero telechargement).
 
