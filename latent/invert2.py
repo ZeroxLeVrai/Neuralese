@@ -91,10 +91,15 @@ def optimize(tok, model, device, target, layer, steps, n_tokens, tau0,
         return model(inputs_embeds=emb, attention_mask=att,
                      position_ids=pos, output_hidden_states=True).hidden_states
 
+    cycle = max(60, steps // 4)
     for step in range(steps):
         for g in opt.param_groups:
-            g["lr"] = lr0 * (1 - 0.9 * step / steps)
-        tau = max(0.3, tau0 * (1 - step / steps))
+            g["lr"] = lr0 * (1 - 0.5 * step / steps)
+        t_in_cycle = step % cycle
+        if t_in_cycle == 0 and step > 0:
+            with torch.no_grad():
+                logits.add_(0.3 * torch.randn_like(logits))
+        tau = max(0.3, tau0 * (1 - t_in_cycle / cycle))
         hard = F.gumbel_softmax(logits, tau=tau, hard=True, dim=-1)
         hs = forward((hard @ E)[None])
         pooled = hs[layer][0].mean(dim=0).float()
@@ -166,7 +171,7 @@ def main() -> int:
         sims = [(float(t @ (target - mean) / (norm(t) * norm(target - mean) + 1e-9)), txt)
                 for t, txt in zip(_corpus_vecs(runs, layer), texts)]
         seed_tokens = tok.encode(max(sims)[1])[:24]
-        print(f"amorce retrieval : {max(sims)[1]!r}")
+        print(f"amorce retrieval : {str(max(sims)[1])!r}")
 
     print(f"inversion : {args.steps} pas, {len(seed_tokens or []) or args.tokens} tokens")
     text, cos = optimize(tok, model, device, target, layer, args.steps,
