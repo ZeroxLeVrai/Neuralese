@@ -236,9 +236,11 @@ def main() -> int:
             seed_tokens = tok.encode(max(sims)[1])[:24]
             print(f"amorce retrieval : {max(sims)[1]!r}")
 
-    print(f"inversion : {args.steps} pas, {len(seed_tokens or []) or args.tokens} tokens")
+    n_tok = max(len(seed_tokens) if seed_tokens else 0, args.tokens)
+    print(f"inversion : {args.steps} pas, {n_tok} tokens x {args.restarts} candidats")
     text, cos = optimize(tok, model, device, target, layer, args.steps,
-                         args.tokens, 2.0, mean, seed_tokens, vocab_ids)
+                         args.tokens, 2.0, mean, seed_tokens, vocab_ids,
+                         restarts=args.restarts)
     verdict = "DECODE" if cos >= 0.95 else ("APPROCHE" if cos >= 0.8 else "PARTIEL")
     print(f"\n[{verdict}] cos {cos:.3f}")
     print(f"traduction : {text!r}")
