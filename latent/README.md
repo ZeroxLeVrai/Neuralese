@@ -14,6 +14,21 @@ nohup sh latent/night.sh &   # variante "je pars, ca bosse tout seul"
 
 Resultats : `latent/runs/report.md` (precision de lecture du theme, par couche).
 
+## Google Colab (zero configuration)
+
+Une seule cellule fait tout : depot, dependances, pipeline, rapport.
+
+```python
+!curl -fsSL -o /tmp/boot.py https://raw.githubusercontent.com/ZeroxLeVrai/Neuralese/main/boot.py && python /tmp/boot.py
+```
+
+- GPU conseille (Executer > Modifier le type d'execution > T4) : le pipeline
+  le detecte tout seul (`device: auto`), sinon il tourne sur CPU.
+- `gemma-3-270m` est gate : sans jeton, repli automatique sur `pythia-70m`
+  (aucune action requise). Pour gemma : ajouter `HF_TOKEN` (Colab > Secrets)
+  et relancer la cellule.
+- Interrompu ? Relancer la cellule : les shards deja ecrits sont conserves.
+
 ## La boite a outils
 
 | Script | Role | Statut en cas de probleme |

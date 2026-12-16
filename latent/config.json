@@ -1,7 +1,7 @@
 {
   "model": "google/gemma-3-270m",
   "fallback_model": "EleutherAI/pythia-70m",
-  "device": "cpu",
+  "device": "auto",
   "dtype": "float32",
   "layers_probe": "all",
   "corpus_shards": 8,

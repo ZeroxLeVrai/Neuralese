@@ -33,6 +33,12 @@ sh latent/night.sh           # corpus -> sondes -> rapport (tourne seul)
 cat latent/runs/report.md    # precision de lecture du theme, par couche
 ```
 
+Ou **une seule cellule Colab** (GPU T4 gratuit, zero configuration) :
+
+```python
+!curl -fsSL -o /tmp/boot.py https://raw.githubusercontent.com/ZeroxLeVrai/Neuralese/main/boot.py && python /tmp/boot.py
+```
+
 Outils inclus : `logit_lens.py` (lecture couche par couche), `sae.py`
 (decomposition en features, Gemma Scope / Qwen-Scope, fail-closed),
 `invert.py` (vecteur -> textes voisins + vote de theme), `bench.py`

@@ -11,7 +11,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from lib_neur import load_config, load_model  # noqa: E402
+from lib_neur import load_config, load_model, model_device, move_batch  # noqa: E402
 
 
 def main() -> int:
@@ -24,7 +24,7 @@ def main() -> int:
     cfg = load_config()
     tok, model, name = load_model(cfg)
     n_layers = model.config.num_hidden_layers + 1
-    W_U = model.get_output_embeddings().weight.detach().numpy()
+    W_U = model.get_output_embeddings().weight.detach().cpu().numpy()
 
     if os.path.isfile(args.input) and args.input.endswith((".npy", ".npz")):
         vec = np.load(args.input)
@@ -33,11 +33,12 @@ def main() -> int:
         vectors = [("vecteur fourni", vec)]
     else:
         ids = tok(args.input, return_tensors="pt")
+        ids = move_batch(ids, model_device(model))
         import torch
         with torch.no_grad():
             hs = model(**ids).hidden_states
         vectors = [
-            (f"couche {l}", (hs[l][0].mean(dim=0).numpy()
+            (f"couche {l}", (hs[l][0].mean(dim=0).detach().cpu().numpy()
                              if hasattr(hs[l][0].mean(dim=0), "numpy")
                              else hs[l][0].mean(dim=0).v))
             for l in range(n_layers)
