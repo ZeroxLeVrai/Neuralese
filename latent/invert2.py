@@ -93,7 +93,9 @@ NEUTRAL = [
 
 
 def onthefly_mean(tok, model, device, layer):
-    """Centre de reference quand le corpus est absent (sinon cos trivial)."""
+    """Centre de reference quand le corpus est absent (sinon cos trivial).
+    Renvoie (centre, vecteurs des phrases neutres) — ces vecteurs servent
+    aussi d'amorce retrieval."""
     import torch
 
     vs = []
@@ -102,8 +104,9 @@ def onthefly_mean(tok, model, device, layer):
             ids = move_batch(tok(t, return_tensors="pt", truncation=True,
                                  max_length=48), device)
             hs = model(**ids).hidden_states
-            vs.append(hs[layer][0].mean(dim=0).float())
-    return torch.stack(vs).mean(dim=0).cpu().numpy()
+            vs.append(hs[layer][0].mean(dim=0).float().cpu().numpy())
+    V = np.stack(vs)
+    return V.mean(axis=0), V
 
 
 def optimize(tok, model, device, target, layer, steps, n_tokens, tau0,
@@ -155,15 +158,9 @@ def optimize(tok, model, device, target, layer, steps, n_tokens, tau0,
             with torch.no_grad():
                 logits.add_(0.5 * torch.randn_like(logits))
         tau = max(0.3, tau0 * (1 - t_in_cycle / cycle))
-<<<<<<< Updated upstream
-        hard = F.gumbel_softmax(logits, tau=tau, hard=True, dim=-1)
-        hs = forward((hard @ E)[None])
-        pooled = hs[layer][0].mean(dim=0).float()
-=======
         hard = F.gumbel_softmax(logits, tau=tau, hard=True, dim=-1)  # (R, n, V)
         hs = forward(hard.to(E.dtype) @ E)
         pooled = hs[layer].mean(dim=1).float()  # (R, dim)
->>>>>>> Stashed changes
         if mean is not None:
             pooled = pooled - torch.tensor(mean, dtype=torch.float32, device=device)
         loss = (1 - F.cosine_similarity(pooled, tgt[None].expand(R, -1), dim=-1)).sum()
@@ -220,21 +217,28 @@ def main() -> int:
     target, seed_tokens = target_from_args(args, tok, model, device, layer,
                                            os.path.join(runs, "corpus"))
     mean, texts = corpus_stats(os.path.join(runs, "corpus"), layer)
+    neutral_vecs = None
     if mean is None:
-        mean = onthefly_mean(tok, model, device, layer)
+        mean, neutral_vecs = onthefly_mean(tok, model, device, layer)
         print("corpus absent : centre de reference calcule a la volee")
-    if seed_tokens is None and texts:
+    if seed_tokens is None:
         from numpy.linalg import norm
-        sims = [(float(t @ (target - mean) / (norm(t) * norm(target - mean) + 1e-9)), txt)
-                for t, txt in zip(_corpus_vecs(runs, layer), texts)]
-        seed_tokens = tok.encode(max(sims)[1])[:24]
-        print(f"amorce retrieval : {str(max(sims)[1])!r}")
+        if texts:
+            cvecs, cand = _corpus_vecs(runs, layer), texts
+        elif neutral_vecs is not None:
+            cvecs, cand = neutral_vecs, NEUTRAL
+        else:
+            cvecs, cand = [], []
+        if len(cvecs):
+            t0 = target - mean
+            sims = [(float(t @ t0 / (norm(t) * norm(t0) + 1e-9)), str(txt))
+                    for t, txt in zip(cvecs, cand)]
+            seed_tokens = tok.encode(max(sims)[1])[:24]
+            print(f"amorce retrieval : {max(sims)[1]!r}")
 
-    n_tok = max(len(seed_tokens) if seed_tokens else 0, args.tokens)
-    print(f"inversion : {args.steps} pas, {n_tok} tokens x {args.restarts} candidats")
+    print(f"inversion : {args.steps} pas, {len(seed_tokens or []) or args.tokens} tokens")
     text, cos = optimize(tok, model, device, target, layer, args.steps,
-                         args.tokens, 2.0, mean, seed_tokens, vocab_ids,
-                         restarts=args.restarts)
+                         args.tokens, 2.0, mean, seed_tokens, vocab_ids)
     verdict = "DECODE" if cos >= 0.95 else ("APPROCHE" if cos >= 0.8 else "PARTIEL")
     print(f"\n[{verdict}] cos {cos:.3f}")
     print(f"traduction : {text!r}")
