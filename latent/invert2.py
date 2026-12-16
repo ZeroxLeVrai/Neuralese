@@ -64,6 +64,48 @@ def corpus_stats(corpus_dir, layer):
     return P.mean(axis=0), texts
 
 
+NEUTRAL = [
+    "le temps passe vite dans cette ville",
+    "une maison au bord de la riviere",
+    "les enfants jouent dans le jardin",
+    "il travaille toute la nuit sur ce projet",
+    "le train arrive enfin a la gare",
+    "elle chante une vieille chanson",
+    "la mer est calme ce matin",
+    "un livre ouvert sur la table",
+    "les oiseaux quittent le toit",
+    "la lumiere du soir entre par la fenetre",
+    "il range ses outils dans le garage",
+    "le marche du samedi est plein de monde",
+    "une longue route descend vers le port",
+    "le chat dort pres du feu",
+    "elles preparent le repas du soir",
+    "la montagne se couvre de neige",
+    "il repare la vieille voiture",
+    "les feuilles tombent dans le vent",
+    "le telephone sonne sans arret",
+    "une tasse de cafe fume sur le bureau",
+    "les tourists visitent le vieux quartier",
+    "la porte grince a chaque passage",
+    "il note ses idees sur un carnet",
+    "le jardin a besoin de pluie",
+]
+
+
+def onthefly_mean(tok, model, device, layer):
+    """Centre de reference quand le corpus est absent (sinon cos trivial)."""
+    import torch
+
+    vs = []
+    with torch.no_grad():
+        for t in NEUTRAL:
+            ids = move_batch(tok(t, return_tensors="pt", truncation=True,
+                                 max_length=48), device)
+            hs = model(**ids).hidden_states
+            vs.append(hs[layer][0].mean(dim=0).float())
+    return torch.stack(vs).mean(dim=0).cpu().numpy()
+
+
 def optimize(tok, model, device, target, layer, steps, n_tokens, tau0,
              mean, seed_tokens, vocab_ids):
     """Gumbel-softmax straight-through sur les one-hot de tokens."""
@@ -149,12 +191,11 @@ def main() -> int:
             layer = int(np.argmax(probes["cosines"]))
         except Exception:
             layer = -1
-    print(f"couche cible : {layer}")
-
     tok, model, name = load_model(cfg)
     device = model_device(model)
     if layer < 0:
         layer = model.config.num_hidden_layers
+    print(f"couche cible : {layer}")
     import torch
     with torch.no_grad():
         vocab_ids = tok.encode(
@@ -166,6 +207,9 @@ def main() -> int:
     target, seed_tokens = target_from_args(args, tok, model, device, layer,
                                            os.path.join(runs, "corpus"))
     mean, texts = corpus_stats(os.path.join(runs, "corpus"), layer)
+    if mean is None:
+        mean = onthefly_mean(tok, model, device, layer)
+        print("corpus absent : centre de reference calcule a la volee")
     if seed_tokens is None and texts:
         from numpy.linalg import norm
         sims = [(float(t @ (target - mean) / (norm(t) * norm(target - mean) + 1e-9)), txt)
