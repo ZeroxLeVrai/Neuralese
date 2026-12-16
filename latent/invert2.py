@@ -64,6 +64,51 @@ def corpus_stats(corpus_dir, layer):
     return P.mean(axis=0), texts
 
 
+NEUTRAL = [
+    "le temps passe vite dans cette ville",
+    "une maison au bord de la riviere",
+    "les enfants jouent dans le jardin",
+    "il travaille toute la nuit sur ce projet",
+    "le train arrive enfin a la gare",
+    "elle chante une vieille chanson",
+    "la mer est calme ce matin",
+    "un livre ouvert sur la table",
+    "les oiseaux quittent le toit",
+    "la lumiere du soir entre par la fenetre",
+    "il range ses outils dans le garage",
+    "le marche du samedi est plein de monde",
+    "une longue route descend vers le port",
+    "le chat dort pres du feu",
+    "elles preparent le repas du soir",
+    "la montagne se couvre de neige",
+    "il repare la vieille voiture",
+    "les feuilles tombent dans le vent",
+    "le telephone sonne sans arret",
+    "une tasse de cafe fume sur le bureau",
+    "les tourists visitent le vieux quartier",
+    "la porte grince a chaque passage",
+    "il note ses idees sur un carnet",
+    "le jardin a besoin de pluie",
+]
+
+
+def onthefly_mean(tok, model, device, layer):
+    """Centre de reference quand le corpus est absent (sinon cos trivial).
+    Renvoie (centre, vecteurs des phrases neutres) — ces vecteurs servent
+    aussi d'amorce retrieval."""
+    import torch
+
+    vs = []
+    with torch.no_grad():
+        for t in NEUTRAL:
+            ids = move_batch(tok(t, return_tensors="pt", truncation=True,
+                                 max_length=48), device)
+            hs = model(**ids).hidden_states
+            vs.append(hs[layer][0].mean(dim=0).float().cpu().numpy())
+    V = np.stack(vs)
+    return V.mean(axis=0), V
+
+
 def optimize(tok, model, device, target, layer, steps, n_tokens, tau0,
              mean, seed_tokens, vocab_ids):
     """Gumbel-softmax straight-through sur les one-hot de tokens."""
@@ -91,12 +136,17 @@ def optimize(tok, model, device, target, layer, steps, n_tokens, tau0,
         return model(inputs_embeds=emb, attention_mask=att,
                      position_ids=pos, output_hidden_states=True).hidden_states
 
+    cycle = max(60, steps // 4)
     for step in range(steps):
         for g in opt.param_groups:
-            g["lr"] = lr0 * (1 - 0.9 * step / steps)
-        tau = max(0.3, tau0 * (1 - step / steps))
+            g["lr"] = lr0 * (1 - 0.5 * step / steps)
+        t_in_cycle = step % cycle
+        if t_in_cycle == 0 and step > 0:
+            with torch.no_grad():
+                logits.add_(0.3 * torch.randn_like(logits))
+        tau = max(0.3, tau0 * (1 - t_in_cycle / cycle))
         hard = F.gumbel_softmax(logits, tau=tau, hard=True, dim=-1)
-        hs = forward((hard @ E)[None])
+        hs = forward((hard.to(E.dtype) @ E)[None])
         pooled = hs[layer][0].mean(dim=0).float()
         if mean is not None:
             pooled = pooled - torch.tensor(mean, dtype=torch.float32,
@@ -144,12 +194,11 @@ def main() -> int:
             layer = int(np.argmax(probes["cosines"]))
         except Exception:
             layer = -1
-    print(f"couche cible : {layer}")
-
     tok, model, name = load_model(cfg)
     device = model_device(model)
     if layer < 0:
         layer = model.config.num_hidden_layers
+    print(f"couche cible : {layer}")
     import torch
     with torch.no_grad():
         vocab_ids = tok.encode(
@@ -161,12 +210,24 @@ def main() -> int:
     target, seed_tokens = target_from_args(args, tok, model, device, layer,
                                            os.path.join(runs, "corpus"))
     mean, texts = corpus_stats(os.path.join(runs, "corpus"), layer)
-    if seed_tokens is None and texts:
+    neutral_vecs = None
+    if mean is None:
+        mean, neutral_vecs = onthefly_mean(tok, model, device, layer)
+        print("corpus absent : centre de reference calcule a la volee")
+    if seed_tokens is None:
         from numpy.linalg import norm
-        sims = [(float(t @ (target - mean) / (norm(t) * norm(target - mean) + 1e-9)), txt)
-                for t, txt in zip(_corpus_vecs(runs, layer), texts)]
-        seed_tokens = tok.encode(max(sims)[1])[:24]
-        print(f"amorce retrieval : {max(sims)[1]!r}")
+        if texts:
+            cvecs, cand = _corpus_vecs(runs, layer), texts
+        elif neutral_vecs is not None:
+            cvecs, cand = neutral_vecs, NEUTRAL
+        else:
+            cvecs, cand = [], []
+        if len(cvecs):
+            t0 = target - mean
+            sims = [(float(t @ t0 / (norm(t) * norm(t0) + 1e-9)), str(txt))
+                    for t, txt in zip(cvecs, cand)]
+            seed_tokens = tok.encode(max(sims)[1])[:24]
+            print(f"amorce retrieval : {max(sims)[1]!r}")
 
     print(f"inversion : {args.steps} pas, {len(seed_tokens or []) or args.tokens} tokens")
     text, cos = optimize(tok, model, device, target, layer, args.steps,
