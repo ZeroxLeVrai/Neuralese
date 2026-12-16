@@ -32,7 +32,10 @@ def run(cmd, cwd=None):
 
 def fetch_repo():
     if os.path.isdir(os.path.join(DIR, "latent")):
-        print(f"  depot deja present : {DIR}")
+        print(f"  depot deja present : {DIR} — mise a jour")
+        code = run(["git", "-C", DIR, "pull", "--ff-only"])
+        if code != 0:
+            print("  ! mise a jour impossible — on continue avec la version locale")
         return True
     parent = os.path.dirname(DIR)
     os.makedirs(parent, exist_ok=True)
