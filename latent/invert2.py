@@ -107,8 +107,10 @@ def onthefly_mean(tok, model, device, layer):
 
 
 def optimize(tok, model, device, target, layer, steps, n_tokens, tau0,
-             mean, seed_tokens, vocab_ids):
-    """Gumbel-softmax straight-through sur les one-hot de tokens."""
+             mean, seed_tokens, vocab_ids, restarts=4):
+    """Gumbel-softmax straight-through sur les one-hot de tokens.
+    `restarts` candidats optimises en parallele dans un seul batch : meme
+    temps par pas, exploration multi-departs."""
     import torch
     import torch.nn.functional as F
 
@@ -116,54 +118,63 @@ def optimize(tok, model, device, target, layer, steps, n_tokens, tau0,
     if mean is not None:
         tgt = tgt - torch.tensor(mean, dtype=torch.float32, device=device)
     E = model.get_input_embeddings().weight.detach()
-    n = len(seed_tokens) if seed_tokens else n_tokens
-    ids0 = seed_tokens if seed_tokens else vocab_ids[:n]
-    ids0 = (ids0 + vocab_ids * 10)[:n]  # complete si amorce trop courte
+    n = max(len(seed_tokens) if seed_tokens else 0, n_tokens)
+    ids0 = [int(t) for t in (seed_tokens if seed_tokens else vocab_ids[:n])]
+    ids0 = (ids0 + list(vocab_ids) * 10)[:n]
 
-    logits = torch.zeros((n, E.shape[0]), device=device, requires_grad=True)
+    R = max(1, int(restarts))
+    logits = torch.zeros((R, n, E.shape[0]), device=device, requires_grad=True)
     with torch.no_grad():
         bias = E[torch.tensor(ids0, device=device)] @ E.T  # amorce : tokens voisins
-        logits.copy_(4.0 * bias)
+        logits.copy_(4.0 * bias[None])
     lr0, best = 0.4, (None, -2.0)
     opt = torch.optim.Adam([logits], lr=lr0)
-    att = torch.ones((1, n), dtype=torch.long, device=device)
-    pos = torch.arange(n, device=device)[None]
+    att = torch.ones((R, n), dtype=torch.long, device=device)
+    pos = torch.arange(n, device=device)[None].expand(R, n)
 
     def forward(emb):
         return model(inputs_embeds=emb, attention_mask=att,
                      position_ids=pos, output_hidden_states=True).hidden_states
 
+    def eval_best():
+        with torch.no_grad():
+            ids = logits.argmax(dim=-1)  # (R, n)
+            pb = forward(E[ids])[layer].mean(dim=1).float()
+            if mean is not None:
+                pb = pb - torch.tensor(mean, dtype=torch.float32, device=device)
+            cos = F.cosine_similarity(pb, tgt[None].expand(R, -1), dim=-1)
+            j = int(cos.argmax())
+            return tok.decode(ids[j].tolist()).strip(), float(cos[j])
+
     cycle = max(60, steps // 4)
     for step in range(steps):
-        for g in opt.param_groups:
-            g["lr"] = lr0 * (1 - 0.5 * step / steps)
         t_in_cycle = step % cycle
+        for g in opt.param_groups:
+            g["lr"] = lr0 * (1 - 0.7 * t_in_cycle / cycle)
         if t_in_cycle == 0 and step > 0:
             with torch.no_grad():
-                logits.add_(0.3 * torch.randn_like(logits))
+                logits.add_(0.5 * torch.randn_like(logits))
         tau = max(0.3, tau0 * (1 - t_in_cycle / cycle))
+<<<<<<< Updated upstream
         hard = F.gumbel_softmax(logits, tau=tau, hard=True, dim=-1)
         hs = forward((hard @ E)[None])
         pooled = hs[layer][0].mean(dim=0).float()
+=======
+        hard = F.gumbel_softmax(logits, tau=tau, hard=True, dim=-1)  # (R, n, V)
+        hs = forward(hard.to(E.dtype) @ E)
+        pooled = hs[layer].mean(dim=1).float()  # (R, dim)
+>>>>>>> Stashed changes
         if mean is not None:
-            pooled = pooled - torch.tensor(mean, dtype=torch.float32,
-                                           device=device)
-        loss = 1 - F.cosine_similarity(pooled[None], tgt[None]).squeeze()
+            pooled = pooled - torch.tensor(mean, dtype=torch.float32, device=device)
+        loss = (1 - F.cosine_similarity(pooled, tgt[None].expand(R, -1), dim=-1)).sum()
         opt.zero_grad()
         loss.backward()
         opt.step()
 
-        if step % 10 == 0 or step == steps - 1:
-            with torch.no_grad():
-                ids = logits.argmax(dim=-1).tolist()
-                text = tok.decode(ids).strip()
-                emb = E[torch.tensor(ids, device=device)]
-                pb = forward(emb[None])[layer][0].mean(dim=0).float()
-                if mean is not None:
-                    pb = pb - torch.tensor(mean, dtype=torch.float32, device=device)
-                cos = float(F.cosine_similarity(pb[None], tgt[None]))
-                if cos > best[1]:
-                    best = (text, cos)
+        if step % 25 == 0 or step == steps - 1:
+            cand = eval_best()
+            if cand[1] > best[1]:
+                best = cand
         if step % 50 == 0 or step == steps - 1:
             print(f"  pas {step:3d}  cos {best[1]:.3f}  {best[0]!r}")
     return best
@@ -178,6 +189,8 @@ def main() -> int:
                     help="couche cible (defaut : meilleure du rapport)")
     ap.add_argument("--steps", type=int, default=300)
     ap.add_argument("--tokens", type=int, default=16)
+    ap.add_argument("--restarts", type=int, default=4,
+                    help="candidats optimises en parallele (batch GPU)")
     args = ap.parse_args()
     if not (args.payload or args.text or args.vector):
         ap.error("une source requise : --payload, --text ou --vector")
@@ -217,9 +230,11 @@ def main() -> int:
         seed_tokens = tok.encode(max(sims)[1])[:24]
         print(f"amorce retrieval : {str(max(sims)[1])!r}")
 
-    print(f"inversion : {args.steps} pas, {len(seed_tokens or []) or args.tokens} tokens")
+    n_tok = max(len(seed_tokens) if seed_tokens else 0, args.tokens)
+    print(f"inversion : {args.steps} pas, {n_tok} tokens x {args.restarts} candidats")
     text, cos = optimize(tok, model, device, target, layer, args.steps,
-                         args.tokens, 2.0, mean, seed_tokens, vocab_ids)
+                         args.tokens, 2.0, mean, seed_tokens, vocab_ids,
+                         restarts=args.restarts)
     verdict = "DECODE" if cos >= 0.95 else ("APPROCHE" if cos >= 0.8 else "PARTIEL")
     print(f"\n[{verdict}] cos {cos:.3f}")
     print(f"traduction : {text!r}")

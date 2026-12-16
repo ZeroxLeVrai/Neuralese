@@ -32,17 +32,24 @@ class M:
     config = types.SimpleNamespace(num_hidden_layers={NL}-1)
     def eval(self): return self
     def __call__(self, **kw):
-        seed = int(kw["input_ids"].sum())
-        rng = np.random.default_rng(seed)
-        # structure thematique artificielle : le theme gouverne la direction
-        theme = seed % 5
-        base = np.zeros((8, 1, {SEQ}, {DIM}), dtype="float32")
-        base[:, 0, :, :] = rng.normal(scale=0.3, size=base.shape[1:])
-        base[:, 0, :, :] += 2.0 * np.eye({DIM}, dtype="float32")[theme]
-        return types.SimpleNamespace(hidden_states=[Arr(base[i]) for i in range(8)])
+        ids = kw["input_ids"]
+        seeds = ids.sum(axis=1)
+        B = ids.shape[0]
+        base = np.zeros((B, 8, {SEQ}, {DIM}), dtype="float32")
+        for b in range(B):
+            seed = int(seeds[b])
+            rng = np.random.default_rng(seed)
+            theme = seed % 5
+            base[b] = rng.normal(scale=0.3, size=(8, {SEQ}, {DIM}))
+            base[b] += 2.0 * np.eye({DIM}, dtype="float32")[theme]
+        return types.SimpleNamespace(hidden_states=[Arr(base[:, i]) for i in range(8)])
 class T:
     def __call__(self, t, **kw):
-        return {{"input_ids": np.array([[abs(hash(t)) % 999 + 1] * {SEQ}])}}
+        if isinstance(t, list):
+            return {{"input_ids": np.array([[abs(hash(x)) % 999 + 1] * {SEQ} for x in t]),
+                    "attention_mask": np.ones((len(t), {SEQ}), dtype="int64")}}
+        return {{"input_ids": np.array([[abs(hash(t)) % 999 + 1] * {SEQ}]),
+                "attention_mask": np.ones((1, {SEQ}), dtype="int64")}}
 tr.AutoTokenizer = types.SimpleNamespace(from_pretrained=lambda n: T())
 tr.AutoModelForCausalLM = types.SimpleNamespace(from_pretrained=lambda n, **kw: M())
 sys.modules["transformers"] = tr
