@@ -78,7 +78,15 @@ def build_sentences(count: int, seed: int = 1234):
 
 def load_config():
     with open(os.path.join(HERE, "config.json"), encoding="utf-8") as fh:
-        return json.load(fh)
+        cfg = json.load(fh)
+    for key, env in (("model", "NEURALESE_MODEL"),
+                     ("corpus_shards", "NEURALESE_SHARDS"),
+                     ("pairs_per_shard", "NEURALESE_PAIRS"),
+                     ("dtype", "NEURALESE_DTYPE")):
+        if os.environ.get(env):
+            val = os.environ[env]
+            cfg[key] = int(val) if key in ("corpus_shards", "pairs_per_shard") else val
+    return cfg
 
 
 def model_device(model):
@@ -109,13 +117,15 @@ def load_model(cfg):
     device = want if want.startswith("cuda") and _cuda_ok() else "cpu"
 
     last_err = None
+    dtype_name = str(cfg.get("dtype", "float32"))
+    dtype = getattr(torch, dtype_name, torch.float32)
     for name in (cfg["model"], cfg.get("fallback_model")):
         if not name:
             continue
         try:
             tok = AutoTokenizer.from_pretrained(name)
             model = AutoModelForCausalLM.from_pretrained(
-                name, torch_dtype=torch.float32, output_hidden_states=True
+                name, torch_dtype=dtype, output_hidden_states=True
             )
             model.eval()
             if device != "cpu":
