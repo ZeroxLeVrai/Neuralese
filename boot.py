@@ -113,6 +113,7 @@ def main() -> int:
 
     print("Suite possible :")
     print(f"  python latent/logit_lens.py \"le serveur plante\"   (lens couche par couche)")
+    print(f"  python latent/invert2.py --payload 'SGVsbG8gTmV1cmFsZXNl...'   (traduction vecteur -> texte)")
     print(f"  python latent/invert.py latent/runs/corpus/shard_000.npz")
     print(f"  python latent/bench.py --report   (NeuraleseBench)")
     return 0
