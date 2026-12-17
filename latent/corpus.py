@@ -38,21 +38,31 @@ def main() -> int:
     tok, model, name = load_model(cfg)
     device = model_device(model)
     n_layers = model.config.num_hidden_layers + 1  # embeddings inclus
+    batch_size = int(os.environ.get("NEURALESE_BATCH", "16"))
+
+    def to_np(x):
+        return x.detach().cpu().numpy() if hasattr(x, "detach") else np.asarray(getattr(x, "v", x))
 
     for s in todo:
         chunk = sentences[s * per_shard:(s + 1) * per_shard]
         themes, means = [], []
-        for theme, text in chunk:
-            ids = tok(text, return_tensors="pt", truncation=True, max_length=max_len)
-            ids = move_batch(ids, device)
+        for i in range(0, len(chunk), batch_size):
+            sub = chunk[i:i + batch_size]
+            enc = tok([t for _, t in sub], return_tensors="pt", padding=True,
+                      truncation=True, max_length=max_len)
+            enc = move_batch(enc, device)
             with torch.no_grad():
-                hs = model(**ids).hidden_states  # tuple (n_layers, 1, seq, dim)
-            pooled = torch.stack([h[0].mean(dim=0) for h in hs])  # (n_layers, dim)
-            pooled = pooled.detach().cpu() if hasattr(pooled, "detach") else pooled
-            pooled = pooled.numpy() if hasattr(pooled, "numpy") else np.stack(
-                [getattr(m, "v", m) for m in pooled])
-            themes.append(theme)
-            means.append(np.asarray(pooled, dtype=np.float32))
+                hs = model(**enc).hidden_states  # tuple (n_layers, B, seq, dim)
+            mask = to_np(enc["attention_mask"]).astype(np.float32)  # (B, seq)
+            counts = np.clip(mask.sum(axis=1), 1.0, None)[:, None]
+            layers = []
+            for h in hs:  # (B, seq, dim)
+                h0 = to_np(h)
+                layers.append((h0 * mask[:, :, None]).sum(axis=1) / counts)
+            pooled = np.stack(layers, axis=1)  # (B, n_layers, dim)
+            for (theme, _), row in zip(sub, pooled):
+                themes.append(theme)
+                means.append(row.astype(np.float32))
         pooled_all = np.stack(means)  # (pairs, n_layers, dim)
         np.savez_compressed(
             os.path.join(out, f"shard_{s:03d}.npz"),
